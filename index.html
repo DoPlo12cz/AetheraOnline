@@ -1,38 +1,39 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0b0815">
-  <title>AETHERA</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06040d"><title>AETHERA</title><link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="app">
-  <aside class="sidebar" id="sidebar">
-    <div class="brand"><div class="brandmark">✧</div><div><b>A E T H E R A</b><small>PERSONAL ASSISTANT</small></div></div>
-    <button class="newchat" id="newChat">＋ New conversation</button>
-    <div class="navlabel">WORKSPACE</div>
-    <button class="nav active" data-page="chat"><span>◈</span> Chat</button>
-    <button class="nav" data-page="history"><span>◷</span> History</button>
-    <button class="nav" data-page="memory"><span>◇</span> Memory</button>
-    <div class="navlabel">QUICK ACTIONS</div>
-    <button class="nav" data-command="my habits"><span>▤</span> My habits</button>
-    <button class="nav" data-command="weather"><span>☼</span> Weather</button>
-    <button class="nav" data-command="help"><span>⌘</span> Help & commands</button>
-    <div class="sidebottom"><div class="statusdot"></div><span id="modelStatus">Browser mode · Ready</span><button id="settingsBtn" aria-label="Settings">⚙</button></div>
-  </aside>
-
-  <main class="main">
-    <header class="topbar"><button class="hamb" id="hamb">☰</button><div class="topname">AETHERA <span id="pageName">/ Chat</span></div><div class="topright"><span class="online">● ONLINE</span><button id="topSettings">⚙</button></div></header>
-    <section class="view" id="view">
-      <div class="welcome" id="welcome"><div class="orbit"><div class="bigmark">✧</div></div><div class="welcome-title">A E T H E R A</div><div class="line-star">──────── ✦ ────────</div><h1>How can I help you today?</h1><p>A personal assistant that learns from what you teach it.</p>
-        <div class="suggestions"><button data-fill="Tell me a joke">Tell me a joke <span>↗</span></button><button data-fill="What time is it?">Current time <span>↗</span></button><button data-fill="Weather tomorrow">Weather forecast <span>↗</span></button><button data-fill="Help">Explore commands <span>↗</span></button></div></div>
-      <div class="messages" id="messages"></div>
-    </section>
-    <footer class="composer-wrap"><div class="busy" id="busy"></div><div class="composer"><textarea id="prompt" rows="1" placeholder="Message AETHERA..."></textarea><div class="compose-tools"><div class="lefttools"><button id="attachBtn" title="Attach files">＋</button><input id="fileInput" type="file" multiple hidden><span class="hint">Enter to send · Shift + Enter for new line</span></div><button class="send" id="send">➤</button></div></div><div class="footnote">AETHERA · PRIVATE LEARNING MODE</div></footer>
-  </main>
+<div class="shell">
+ <aside class="sidebar">
+  <div class="brand"><div class="mark">A<span>✦</span></div><div class="brandname">A E T H E R A</div></div>
+  <nav>
+   <button class="nav active" data-page="chat"><span>◉</span> Chat</button>
+   <button class="nav" data-page="history"><span>◷</span> History</button>
+   <button class="nav" data-page="memory"><span>✦</span> Memory</button>
+   <button class="nav" data-page="settings"><span>⚙</span> Settings</button>
+   <button class="nav" data-page="about"><span>ⓘ</span> About</button>
+  </nav>
+  <div class="status"><i></i><b id="statusText">Offline</b><small id="statusSub">No chat model</small></div>
+ </aside>
+ <main class="main">
+  <header><div class="model">AETHERA <span id="modelState">· Offline</span></div><div id="clock"></div></header>
+  <section id="chatPage" class="page chatpage">
+   <div id="messages" class="messages"></div>
+   <div class="composer"><textarea id="prompt" rows="1" placeholder="Message AETHERA…" aria-label="Message AETHERA"></textarea><button id="send" aria-label="Send">➤</button></div>
+   <div class="hint">AETHERA · Your assistant, learning as you go</div>
+  </section>
+  <section id="historyPage" class="page hidden"><div class="pagehead"><h1>History</h1><input id="historySearch" placeholder="Search saved chats…"></div><div id="historyList"></div><button class="danger" id="clearHistory">Clear history</button></section>
+  <section id="memoryPage" class="page hidden"><div class="pagehead"><h1>Memory</h1><p>What AETHERA has learned from you.</p></div><div id="memoryList"></div><button class="danger" id="forgetAll">Forget everything…</button></section>
+  <section id="settingsPage" class="page hidden"><div class="pagehead"><h1>Settings</h1></div>
+   <article class="card"><h2>Chat model</h2><p id="modelHelp">Offline mode uses saved lessons and AETHERA's built-in responses. Add ANTHROPIC_API_KEY in your hosting environment to enable Claude.</p><div class="settingrow"><span>Model</span><select id="model"><option value="auto">Automatic</option><option value="off">Off / offline</option></select></div></article>
+   <article class="card"><h2>Learning</h2><label class="settingrow">Learn my habits <input type="checkbox" id="habits"></label><label class="settingrow">Suggest things I usually do <input type="checkbox" id="suggest"></label><label class="settingrow">Save our chats <input type="checkbox" id="saveChats"></label></article>
+   <article class="card"><h2>Personality</h2><p>Describe how AETHERA should talk and any non-sensitive context it should use.</p><textarea id="personality" class="personality" placeholder="How should AETHERA talk?"></textarea><button id="savePersonality">Save personality</button></article>
+   <article class="card"><h2>Browser limitations</h2><p>A website cannot index your whole device, control desktop apps, power off your computer, monitor activity outside the site, or run the original YouTube extension. File search is limited to files you explicitly select in this browser.</p><label class="upload">Choose files to search <input id="filePicker" type="file" multiple></label><div id="fileStatus" class="muted">No files selected.</div></article>
+  </section>
+  <section id="aboutPage" class="page hidden"><div class="pagehead"><h1>About</h1></div><article class="card about"><div class="bigmark">A<span>✦</span></div><h2>A E T H E R A</h2><p>Web edition · 1.0</p><p>Ported from the original AETHERA assistant, preserving its learning, memory, conversation and web-utility ideas where browser technology allows.</p></article></section>
+ </main>
 </div>
-<div class="toast" id="toast"></div>
-<script src="app.js"></script>
+<script src="/app.js"></script>
 </body></html>
