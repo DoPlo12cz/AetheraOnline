@@ -492,5 +492,25 @@ function sendChat(q, reply) {
   save();
 }
 
-const mime = {
-  ".html": "text/
+const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json"};
+const server=http.createServer(async(req,res)=>{
+ const url=new URL(req.url,"http://localhost");
+ if(req.method==="GET"&&url.pathname==="/api/state"){res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify({db,ai:!!process.env.ANTHROPIC_API_KEY}));return;}
+ if(req.method==="POST"&&url.pathname==="/api/chat"){
+  let body="";for await(const chunk of req)body+=chunk;
+  try{const q=safeText(JSON.parse(body).text,4000);const out=await handleChat(q);sendChat(q,out.reply);res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify(out));}catch(e){res.writeHead(500,{"content-type":"application/json"});res.end(JSON.stringify({reply:"Something went wrong while processing that message.",actions:[]}));}return;
+ }
+ if(req.method==="POST"&&url.pathname==="/api/settings"){
+  let body="";for await(const chunk of req)body+=chunk;try{const patch=JSON.parse(body);db.settings={...db.settings,...patch};save();res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify({ok:true,settings:db.settings}));}catch{res.writeHead(400);res.end("Bad request");}return;
+ }
+ if(req.method==="POST"&&url.pathname==="/api/clear-history"){
+  db.chats=[];save();res.writeHead(200,{"content-type":"application/json"});res.end('{"ok":true}');return;
+ }
+ if(req.method==="POST"&&url.pathname==="/api/forget"){
+  db.facts=[];db.taught=[];db.chats=[];db.habits=[];db.suggestions=[];db.profile={name:null};save();res.writeHead(200,{"content-type":"application/json"});res.end('{"ok":true}');return;
+ }
+ let file=path.join(__dirname,url.pathname==="/"?"index.html":decodeURIComponent(url.pathname));
+ if(!file.startsWith(__dirname)){res.writeHead(403);res.end("Forbidden");return;}
+ fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(file)]||"application/octet-stream"});res.end(data);});
+});
+server.listen(PORT,"0.0.0.0",()=>console.log(`AETHERA web listening on ${PORT}`));
