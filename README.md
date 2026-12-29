@@ -1,3 +1,3 @@
-# Aethera
-I'm learning how to make my own AI
+# AETHERA
+AETHERA, but online
 by DoPlo12
