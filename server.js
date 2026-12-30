@@ -219,7 +219,7 @@ function sendChat(q,reply) {
  }
  save();
 }
-const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06040d"><title>AETHERA · Private access</title><link rel="stylesheet" href="/login.css"></head><body><main class="login-card"><div class="orb">A</div><p class="eyebrow">PRIVATE ACCESS PORTAL</p><h1>AETHERA</h1><p class="sub">Sign in to continue</p><form id="loginForm"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="80"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button id="submit" type="submit">AUTHENTICATE</button><p id="error" role="alert" aria-live="polite"></p></form><footer>UNAUTHORIZED ACCESS PROHIBITED</footer></main><script src="/login.js" defer></script></body></html>`;
+const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06040d"><title>AETHERA · Private access</title><link rel="stylesheet" href="/login.css"></head><body><main class="login-card"><div class="orb"><img src="/aethera-logo.png" alt="AETHERA logo"></div><p class="eyebrow">PRIVATE ACCESS PORTAL</p><h1>AETHERA</h1><p class="sub">Sign in to continue</p><form id="loginForm"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="80"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button id="submit" type="submit">AUTHENTICATE</button><p id="error" role="alert" aria-live="polite"></p></form><footer>UNAUTHORIZED ACCESS PROHIBITED</footer></main><script src="/login.js" defer></script></body></html>`;
 const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon"};
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
@@ -238,8 +238,8 @@ const server=http.createServer(async(req,res)=>{
   const auth=getSession(req);
   if(url.pathname.startsWith("/api/") && url.pathname!=="/api/login" && url.pathname!=="/api/logout" && !auth) return sendJson(res,401,{error:"Authentication required."});
   if(!auth && req.method==="GET") {
-   if(url.pathname==="/" || url.pathname==="/index.html" || url.pathname==="/login.js" || url.pathname==="/login.css" || url.pathname==="/favicon.ico") {
-    if(url.pathname==="/login.js" || url.pathname==="/login.css") { const asset=path.join(__dirname,url.pathname.slice(1));return fs.readFile(asset,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(asset)]||"application/octet-stream","cache-control":"no-store"});res.end(data);}); }
+   if(url.pathname==="/" || url.pathname==="/index.html" || url.pathname==="/login.js" || url.pathname==="/login.css" || url.pathname==="/aethera-logo.png" || url.pathname==="/aethera-logo.png" || url.pathname==="/favicon.ico") {
+    if(url.pathname==="/login.js" || url.pathname==="/login.css" || url.pathname==="/aethera-logo.png") { const asset=path.join(__dirname,url.pathname.slice(1));return fs.readFile(asset,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(asset)]||"application/octet-stream","cache-control":"no-store"});res.end(data);}); }
     res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(loginHtml);return;
    }
    return sendJson(res,401,{error:"Authentication required."});

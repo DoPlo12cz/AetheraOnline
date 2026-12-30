@@ -1,28 +1,40 @@
-AETHERA — three-account private login
+AETHERA — private multi-account web edition
 
-FILES TO REPLACE/ADD IN YOUR EXISTING GITHUB REPOSITORY
-- Replace server.js, app.js, index.html, style.css, package.json
-- Add login.js and login.css
+UPLOAD/REPLACE THESE FILES IN THE ROOT OF YOUR EXISTING GITHUB REPOSITORY:
+  server.js
+  index.html
+  style.css
+  app.js
+  login.js
+  login.css
+  package.json
 
-RAILWAY VARIABLES (add any number of accounts)
-Use a unique ID in each pair of variable names. Example:
+Keep your existing Dockerfile, railway.json, Procfile and other deployment files.
+Do not use AETHERA-server.js; it is not part of this package.
 
-ACCOUNT_OWNER_USERNAME=Owner
+RAILWAY VARIABLES
+For each account, create a matching username/password pair. The ID can contain
+uppercase letters, numbers and underscores:
+
+ACCOUNT_OWNER_USERNAME=DoPlo12
 ACCOUNT_OWNER_PASSWORD=choose-a-long-unique-password
-ACCOUNT_GUEST1_USERNAME=Guest1
-ACCOUNT_GUEST1_PASSWORD=choose-another-long-unique-password
+ACCOUNT_GUEST_USERNAME=Guest
+ACCOUNT_GUEST_PASSWORD=another-long-unique-password
 
-To add another account later, simply add another pair:
-ACCOUNT_FRIEND_USERNAME=Friend
-ACCOUNT_FRIEND_PASSWORD=another-long-unique-password
+Add more pairs with another ID whenever needed. After changing variables,
+redeploy/restart the Railway service. Never put passwords in GitHub or share them.
 
-The ID can contain letters, numbers and underscores. Every account needs both variables.
+Keep existing GEMINI_API_KEY and DATA_DIR variables. For persistent account data,
+DATA_DIR should point to the mounted Railway volume, normally /data.
 
-Keep existing GEMINI_API_KEY and any other AI variables. Keep DATA_DIR=/data if you already use a Railway persistent volume.
+BEHAVIOUR
+- All app routes and APIs require login.
+- Each username has separate memory, settings and chat history.
+- Settings contains Log out and Switch account. Both end the current session
+  and return to the login page; choose another account there.
+- Sessions are held in server memory and a Railway restart/redeploy signs users out.
+- Existing single-account data is not automatically migrated into an account.
 
-IMPORTANT
-- You can configure one account or many; there is no fixed three-account limit. Incomplete variable pairs are ignored.
-- Login sessions are held in server memory and expire after 7 days; redeploy/restart logs everyone out.
-- Each account's AETHERA data is stored in a separate JSON file under DATA_DIR.
-- Use Railway HTTPS/public domain. The session cookie is Secure in production.
-- Existing data in the old single-user aethera.json is not automatically assigned to any account. Back it up before deploying this change.
+DEPLOY
+Commit the listed files to GitHub. Railway should redeploy from the repository.
+Check the deployment logs if the service fails to start.
