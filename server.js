@@ -2,21 +2,57 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
-const DATA_FILE = path.join(DATA_DIR, "aethera.json");
 fs.mkdirSync(DATA_DIR, { recursive: true });
-
+const requestContext = new AsyncLocalStorage();
 const fresh = () => ({
   facts: [], taught: [], chats: [], habits: [], suggestions: [],
   settings: { llm: "off", save_chats: true, habits: true, suggest_on: true, personality: "" },
   profile: { name: null }
 });
-let db = fresh();
-try { db = { ...fresh(), ...JSON.parse(fs.readFileSync(DATA_FILE, "utf8")) }; } catch {}
-function save() { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
+// All existing AETHERA logic reads/writes through this request-scoped proxy.
+const db = new Proxy({}, {
+  get(_target, key) { const state = requestContext.getStore(); if (!state) throw new Error("No authenticated account context"); return state.db[key]; },
+  set(_target, key, value) { const state = requestContext.getStore(); if (!state) throw new Error("No authenticated account context"); state.db[key] = value; return true; }
+});
+function accountFile(username) { return path.join(DATA_DIR, "account-" + crypto.createHash("sha256").update(username).digest("hex").slice(0,24) + ".json"); }
+function loadAccount(username) {
+  const file = accountFile(username); let data = fresh();
+  try { data = { ...fresh(), ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch {}
+  return { username, file, db: data };
+}
+function save() { const state = requestContext.getStore(); if (state) fs.writeFileSync(state.file, JSON.stringify(state.db, null, 2), { mode: 0o600 }); }
+// Add as many accounts as needed in Railway. Each suffix is an account ID:
+// ACCOUNT_OWNER_USERNAME / ACCOUNT_OWNER_PASSWORD, ACCOUNT_GUEST_USERNAME / ACCOUNT_GUEST_PASSWORD, etc.
+const accounts = Object.keys(process.env)
+  .map(key => key.match(/^ACCOUNT_([A-Z0-9_]+)_USERNAME$/i))
+  .filter(Boolean)
+  .map(match => {
+    const id = match[1].toUpperCase();
+    return { username: process.env[`ACCOUNT_${id}_USERNAME`], password: process.env[`ACCOUNT_${id}_PASSWORD`] };
+  })
+  .filter(a => a.username && a.password);
+if (accounts.length === 0) console.error("AETHERA AUTH: No accounts configured. Add ACCOUNT_<ID>_USERNAME and ACCOUNT_<ID>_PASSWORD variables in Railway.");
+const seenUsernames = new Set();
+for (const account of accounts) {
+  const normalized = account.username.trim().toLowerCase();
+  if (seenUsernames.has(normalized)) throw new Error(`Duplicate AETHERA account username: ${account.username}`);
+  seenUsernames.add(normalized);
+  account.username = account.username.trim();
+}
+const sessions = new Map();
+const loginAttempts = new Map();
+const SESSION_MS = 1000 * 60 * 60 * 24 * 7;
+function cookieValue(req, name) { const raw = req.headers.cookie || ""; const item = raw.split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"=")); return item ? decodeURIComponent(item.slice(name.length+1)) : ""; }
+function sendJson(res, status, value, headers={}) { res.writeHead(status, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers}); res.end(JSON.stringify(value)); }
+function safeEqual(a,b) { const x=Buffer.from(String(a)); const y=Buffer.from(String(b)); return x.length===y.length && crypto.timingSafeEqual(x,y); }
+function getSession(req) { const id=cookieValue(req,"aethera_session"); const session=sessions.get(id); if(!session) return null; if(session.expires<Date.now()){sessions.delete(id);return null;} session.expires=Date.now()+SESSION_MS; return {id,session}; }
+async function readBody(req, limit=12000) { let body=""; for await (const chunk of req) { body+=chunk; if(body.length>limit) throw new Error("Request too large"); } return body; }
 function norm(s) { return String(s).toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim(); }
 function safeText(s, max=4000) { return String(s ?? "").trim().slice(0,max); }
 const secret = /\b(password|passcode|passphrase|pin(?: code| number)?|cvv|cvc|card number|credit card|iban|ssn|social security)\b|\b\d{12,19}\b/i;
@@ -183,25 +219,48 @@ function sendChat(q,reply) {
  }
  save();
 }
-const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json"};
+const loginHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#06040d"><title>AETHERA · Private access</title><link rel="stylesheet" href="/login.css"></head><body><main class="login-card"><div class="orb">A</div><p class="eyebrow">PRIVATE ACCESS PORTAL</p><h1>AETHERA</h1><p class="sub">Sign in to continue</p><form id="loginForm"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="80"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button id="submit" type="submit">AUTHENTICATE</button><p id="error" role="alert" aria-live="polite"></p></form><footer>UNAUTHORIZED ACCESS PROHIBITED</footer></main><script src="/login.js" defer></script></body></html>`;
+const mime={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".ico":"image/x-icon"};
 const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
- if(req.method==="GET"&&url.pathname==="/api/state"){res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify({db,ai:!!(process.env.GEMINI_API_KEY||process.env.ANTHROPIC_API_KEY),provider:process.env.GEMINI_API_KEY?"Gemini":process.env.ANTHROPIC_API_KEY?"Claude":"offline"}));return;}
- if(req.method==="POST"&&url.pathname==="/api/chat"){
-  let body="";for await(const chunk of req)body+=chunk;
-  try{const q=safeText(JSON.parse(body).text,4000);const out=await handleChat(q);sendChat(q,out.reply);res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify(out));}catch(e){console.error("Chat handler error:",e);res.writeHead(500,{"content-type":"application/json"});res.end(JSON.stringify({reply:"Something went wrong while processing that message.",actions:[]}));}return;
- }
- if(req.method==="POST"&&url.pathname==="/api/settings"){
-  let body="";for await(const chunk of req)body+=chunk;try{const patch=JSON.parse(body);db.settings={...db.settings,...patch};save();res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify({ok:true,settings:db.settings}));}catch{res.writeHead(400);res.end("Bad request");}return;
- }
- if(req.method==="POST"&&url.pathname==="/api/clear-history"){
-  db.chats=[];save();res.writeHead(200,{"content-type":"application/json"});res.end('{"ok":true}');return;
- }
- if(req.method==="POST"&&url.pathname==="/api/forget"){
-  db.facts=[];db.taught=[];db.chats=[];db.habits=[];db.suggestions=[];db.profile={name:null};save();res.writeHead(200,{"content-type":"application/json"});res.end('{"ok":true}');return;
- }
- let file=path.join(__dirname,url.pathname==="/"?"index.html":decodeURIComponent(url.pathname));
- if(!file.startsWith(__dirname)){res.writeHead(403);res.end("Forbidden");return;}
- fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(file)]||"application/octet-stream"});res.end(data);});
+ try {
+  if(req.method==="GET" && url.pathname==="/login") { res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(loginHtml);return; }
+  if(req.method==="POST" && url.pathname==="/api/login") {
+   const ip=req.socket.remoteAddress||"unknown", now=Date.now(), attempt=loginAttempts.get(ip)||{count:0,until:0};
+   if(attempt.until>now) return sendJson(res,429,{error:"Too many attempts. Try again later."},{"retry-after":String(Math.ceil((attempt.until-now)/1000))});
+   const body=JSON.parse(await readBody(req,2000)); const username=String(body.username||"").trim(); const password=String(body.password||"");
+   const account=accounts.find(a=>safeEqual(a.username,username)&&safeEqual(a.password,password));
+   if(!account){attempt.count++;if(attempt.count>=5){attempt.until=now+15*60*1000;attempt.count=0;}loginAttempts.set(ip,attempt);return sendJson(res,401,{error:"Invalid username or password."});}
+   loginAttempts.delete(ip); const id=crypto.randomBytes(32).toString("hex"); sessions.set(id,{username:account.username,expires:now+SESSION_MS});
+   return sendJson(res,200,{ok:true,username:account.username},{"set-cookie":`aethera_session=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MS/1000}${process.env.NODE_ENV==="production"?"; Secure":""}`});
+  }
+  if(req.method==="POST" && url.pathname==="/api/logout") { const id=cookieValue(req,"aethera_session");if(id)sessions.delete(id);res.writeHead(200,{"content-type":"application/json","set-cookie":"aethera_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure"});res.end('{"ok":true}');return; }
+  const auth=getSession(req);
+  if(url.pathname.startsWith("/api/") && url.pathname!=="/api/login" && url.pathname!=="/api/logout" && !auth) return sendJson(res,401,{error:"Authentication required."});
+  if(!auth && req.method==="GET") {
+   if(url.pathname==="/" || url.pathname==="/index.html" || url.pathname==="/login.js" || url.pathname==="/login.css" || url.pathname==="/favicon.ico") {
+    if(url.pathname==="/login.js" || url.pathname==="/login.css") { const asset=path.join(__dirname,url.pathname.slice(1));return fs.readFile(asset,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(asset)]||"application/octet-stream","cache-control":"no-store"});res.end(data);}); }
+    res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(loginHtml);return;
+   }
+   return sendJson(res,401,{error:"Authentication required."});
+  }
+  if(!auth) return sendJson(res,401,{error:"Authentication required."});
+  const account=loadAccount(auth.session.username);
+  await requestContext.run(account, async()=>{
+   if(req.method==="GET"&&url.pathname==="/api/state"){res.writeHead(200,{"content-type":"application/json","cache-control":"no-store"});res.end(JSON.stringify({db,username:account.username,ai:!!(process.env.GEMINI_API_KEY||process.env.ANTHROPIC_API_KEY),provider:process.env.GEMINI_API_KEY?"Gemini":process.env.ANTHROPIC_API_KEY?"Claude":"offline"}));return;}
+   if(req.method==="POST"&&url.pathname==="/api/chat"){
+    const q=safeText(JSON.parse(await readBody(req)).text,4000);const out=await handleChat(q);sendChat(q,out.reply);sendJson(res,200,out);return;
+   }
+   if(req.method==="POST"&&url.pathname==="/api/settings") {const patch=JSON.parse(await readBody(req));const allowed={};for(const k of ["llm","save_chats","habits","suggest_on","personality"])if(k in patch)allowed[k]=patch[k];db.settings={...db.settings,...allowed};save();sendJson(res,200,{ok:true,settings:db.settings});return;}
+   if(req.method==="POST"&&url.pathname==="/api/clear-history"){db.chats=[];save();sendJson(res,200,{ok:true});return;}
+   if(req.method==="POST"&&url.pathname==="/api/forget"){db.facts=[];db.taught=[];db.chats=[];db.habits=[];db.suggestions=[];db.profile={name:null};save();sendJson(res,200,{ok:true});return;}
+   if(req.method==="POST"&&url.pathname==="/api/logout"){sendJson(res,200,{ok:true});return;}
+   if(url.pathname.startsWith("/api/")){sendJson(res,404,{error:"Not found"});return;}
+   let pathname;try{pathname=decodeURIComponent(url.pathname);}catch{return sendJson(res,400,{error:"Bad path"});}
+   const file=path.resolve(__dirname,"."+(pathname==="/"?"/index.html":pathname));
+   if(!file.startsWith(__dirname+path.sep) && file!==path.join(__dirname,"index.html")){res.writeHead(403);res.end("Forbidden");return;}
+   fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);res.end("Not found");return;}res.writeHead(200,{"content-type":mime[path.extname(file)]||"application/octet-stream","cache-control":"no-store"});res.end(data);});
+  });
+ } catch(e) { console.error("Request failed:",e); if(!res.headersSent) sendJson(res,400,{error:"Invalid request."}); else res.end(); }
 });
 server.listen(PORT,"0.0.0.0",()=>console.log(`AETHERA web listening on ${PORT}`));
